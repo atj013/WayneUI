@@ -47,6 +47,8 @@ import app.waynephone.ui.Palette
 import app.waynephone.ui.bigTap
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 
 /**
  * The page an alarm or the timer opens, over the lock screen too: one huge Stop button, no swiping
@@ -64,19 +66,22 @@ class RingActivity : ComponentActivity() {
         )
         // Before the first unlock after a restart, the family's settings can't be read yet.
         runCatching { Palette.theme = Prefs.theme(this) }
+        // Close as soon as the ringing stops, however it was stopped (Stop here, the notification, ringing out).
+        lifecycleScope.launch { RingService.ringing.collect { if (it == null) finish() } }
         setContent {
             val ringing by RingService.ringing.collectAsState()
             // Back doesn't close it: only Stop or Snooze does.
             BackHandler { }
-            val r = ringing
-            if (r == null) {
-                LaunchedEffect(Unit) { finish() }
-                return@setContent
-            }
             val base = LocalDensity.current
             val widthDp = LocalConfiguration.current.screenWidthDp.toFloat()
-            CompositionLocalProvider(LocalDensity provides Density(base.density * widthDp / DESIGN_WIDTH_DP, fontScale = 1f)) {
-                RingScreen(r, onStop = { RingService.stop(this) }, onSnooze = { RingService.snooze(this) })
+            ringing?.let { r ->
+                CompositionLocalProvider(LocalDensity provides Density(base.density * widthDp / DESIGN_WIDTH_DP, fontScale = 1f)) {
+                    RingScreen(
+                        r,
+                        onStop = { RingService.stop(this@RingActivity); finish() },
+                        onSnooze = { RingService.snooze(this@RingActivity); finish() },
+                    )
+                }
             }
         }
     }
