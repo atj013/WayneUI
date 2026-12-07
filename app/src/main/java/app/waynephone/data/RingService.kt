@@ -54,8 +54,18 @@ class RingService : Service() {
             c.startForegroundService(Intent(c, RingService::class.java).setAction(ACTION_START).putExtra(AlarmScheduler.EXTRA_SLOT, slot))
         }
 
-        fun stop(c: Context) = runCatching { c.startService(Intent(c, RingService::class.java).setAction(ACTION_STOP)) }
-        fun snooze(c: Context) = runCatching { c.startService(Intent(c, RingService::class.java).setAction(ACTION_SNOOZE)) }
+        /** The service while it runs, so the Stop page can stop it directly (on the main thread). */
+        private var running: RingService? = null
+
+        fun stop(c: Context) {
+            running?.let { it.handle(ACTION_STOP); return }
+            runCatching { c.startService(Intent(c, RingService::class.java).setAction(ACTION_STOP)) }
+        }
+
+        fun snooze(c: Context) {
+            running?.let { it.handle(ACTION_SNOOZE); return }
+            runCatching { c.startService(Intent(c, RingService::class.java).setAction(ACTION_SNOOZE)) }
+        }
 
         private val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
         private val hourFormat = DateTimeFormatter.ofPattern("h a", Locale.US)
@@ -71,9 +81,20 @@ class RingService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        running = this
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_START -> begin(intent.getIntExtra(AlarmScheduler.EXTRA_SLOT, -1))
+        if (intent?.action == ACTION_START) begin(intent.getIntExtra(AlarmScheduler.EXTRA_SLOT, -1))
+        else handle(intent?.action)
+        return START_NOT_STICKY
+    }
+
+    private fun handle(action: String?) {
+        android.util.Log.i("WayneRing", "$action while ringing ${_ringing.value}")
+        when (action) {
             ACTION_STOP -> {
                 _ringing.value?.let { if (it.slot != AlarmScheduler.TIMER) AlarmStore.setRound(this, it.slot, 0) }
                 finish()
@@ -87,10 +108,10 @@ class RingService : Service() {
             }
             else -> if (_ringing.value == null) finish()
         }
-        return START_NOT_STICKY
     }
 
     private fun begin(slot: Int) {
+        android.util.Log.i("WayneRing", "ring slot $slot")
         val r = if (slot == AlarmScheduler.TIMER) {
             AlarmStore.setTimer(this, 0L)
             Ringing(slot, "Timer done", canSnooze = false)
@@ -250,6 +271,7 @@ class RingService : Service() {
     }
 
     override fun onDestroy() {
+        if (running === this) running = null
         quiet()
         _ringing.value = null
         super.onDestroy()

@@ -28,6 +28,14 @@ class AlarmRingTest : WayneTest() {
         AlarmStore.setSnooze(ctx, 0, System.currentTimeMillis() + 4_000)
     }
 
+    /** What was on screen and in the log, for a failure message. */
+    private fun why(): String {
+        val out = java.io.ByteArrayOutputStream()
+        runCatching { device.dumpWindowHierarchy(out) }
+        val texts = Regex("text=\"([^\"]+)\"").findAll(out.toString()).map { it.groupValues[1] }.toList()
+        return "ringing=${RingService.ringing.value} screen=$texts log=${shell("logcat -d -t 60 -s WayneRing:I ActivityTaskManager:I ActivityManager:W")}"
+    }
+
     @Test
     fun scheduledWithAndroid() {
         AlarmStore.save(ctx, tablets)
@@ -42,11 +50,11 @@ class AlarmRingTest : WayneTest() {
         shell("input keyevent KEYCODE_SLEEP")
         Thread.sleep(1_500)
         ringSoon()
-        assertTrue("Stop page", device.wait(Until.hasObject(By.text("Stop")), 20_000))
+        run { val ok = device.wait(Until.hasObject(By.text("Stop")), 20_000); assertTrue("Stop page: ${why()}", ok) }
         assertTrue(device.hasObject(By.text("Morning tablets")))
         assertTrue("screen on", device.isScreenOn)
         device.findObject(By.text("Stop")).click()
-        assertTrue(device.wait(Until.gone(By.text("Snooze 10 min")), 10_000))
+        run { val ok = device.wait(Until.gone(By.text("Snooze 10 min")), 10_000); assertTrue("after Stop: ${why()}", ok) }
         assertNull(RingService.ringing.value)
         // Tomorrow's ring is back with Android.
         val am = ctx.getSystemService(android.app.AlarmManager::class.java)
@@ -56,9 +64,9 @@ class AlarmRingTest : WayneTest() {
     @Test
     fun snoozeRingsAgainInTenMinutes() {
         ringSoon()
-        assertTrue(device.wait(Until.hasObject(By.text("Snooze 10 min")), 20_000))
+        run { val ok = device.wait(Until.hasObject(By.text("Snooze 10 min")), 20_000); assertTrue("Stop page: ${why()}", ok) }
         device.findObject(By.text("Snooze 10 min")).click()
-        assertTrue(device.wait(Until.gone(By.text("Stop")), 10_000))
+        run { val ok = device.wait(Until.gone(By.text("Stop")), 10_000); assertTrue("after Snooze: ${why()}", ok) }
         val left = AlarmStore.snoozeUntil(ctx, 0) - System.currentTimeMillis()
         assertTrue("snoozed for ~10 min, was $left ms", left in 9 * 60_000L..10 * 60_000L)
     }
