@@ -74,6 +74,20 @@ object AlarmMath {
         error("no day found")
     }
 
+    /**
+     * The next alarm to ring as a calendar entry for "Coming up" on home ("Alarm: Morning tablets"),
+     * or null when none is on. Its id is negative (-1 - slot), so a tap can tell it from a real event.
+     */
+    fun nextAsEvent(alarms: List<WayneAlarm>, now: ZonedDateTime): Event? {
+        val a = alarms.filter { it.on }.minByOrNull { next(it, now) } ?: return null
+        val at = next(a, now).toInstant().toEpochMilli()
+        return Event(-1L - a.slot, "Alarm: ${a.name}", at, at, allDay = false)
+    }
+
+    /** [events] with the next alarm slotted in by time. */
+    fun withNextAlarm(events: List<Event>, alarms: List<WayneAlarm>, now: ZonedDateTime): List<Event> =
+        (events + listOfNotNull(nextAsEvent(alarms, now))).sortedBy { it.begin }
+
     /** The first slot not in use, or null when all three are. */
     fun freeSlot(alarms: List<WayneAlarm>): Int? = (0 until MAX).firstOrNull { s -> alarms.none { it.slot == s } }
 

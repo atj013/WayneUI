@@ -157,6 +157,12 @@ private fun Root(homePresses: Int) {
         events = if (showCalendar) withContext(Dispatchers.IO) { CalendarRepo.load(context) } else emptyList()
     }
 
+    // Wayne's next alarm shows in "Coming up" among his appointments.
+    val alarmChanges by app.waynephone.data.AlarmStore.changes.collectAsState()
+    val homeEvents = remember(events, alarmChanges, now / MINUTE) {
+        app.waynephone.data.AlarmMath.withNextAlarm(events, app.waynephone.data.AlarmStore.alarms(context), java.time.ZonedDateTime.now())
+    }
+
     // Weather: from the saved reading straight away, then at most every 15 minutes.
     var place by remember { mutableStateOf(Prefs.place(context)) }
     var weatherHere by remember { mutableStateOf(Prefs.weatherHere(context)) }
@@ -277,7 +283,7 @@ private fun Root(homePresses: Int) {
                         weather = weather,
                         tiles = tiles,
                         unread = unread,
-                        events = if (showCalendar) events else null,
+                        events = if (showCalendar) homeEvents else null,
                         onTile = { t ->
                             when {
                                 t.kind == TileKind.FOLDER -> screen = Screen.Folder(t.id)
@@ -292,7 +298,7 @@ private fun Root(homePresses: Int) {
                         },
                         onUnread = open,
                         onSeeAll = { screen = Screen.AllNew },
-                        onEvent = { e -> AppLauncher.start(context, CalendarRepo.open(e)) },
+                        onEvent = { e -> if (e.id < 0) screen = Screen.Clock else AppLauncher.start(context, CalendarRepo.open(e)) },
                         onClockTap = { screen = Screen.Clock },
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateTap = onDateTap,
