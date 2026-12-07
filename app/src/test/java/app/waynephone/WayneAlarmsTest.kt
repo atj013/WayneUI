@@ -54,6 +54,16 @@ class WayneAlarmsTest {
         assertEquals(emptyList<WayneAlarm>(), AlarmMath.decode("junk\n7|1|1|EVERY_DAY|1|Out of range"))
     }
 
+    @Test fun nextAlarmJoinsTheCalendarInOrder() {
+        val now = at(2026, 12, 7, 7, 0)
+        val dentist = app.waynephone.data.Event(5, "Dentist", at(2026, 12, 7, 10, 0).toInstant().toEpochMilli(), 0, false)
+        val alarms = listOf(alarm(8, 0), alarm(18, 0, slot = 1).copy(name = "Evening tablets"))
+        val out = AlarmMath.withNextAlarm(listOf(dentist), alarms, now)
+        assertEquals(listOf("Alarm: Morning tablets", "Dentist"), out.map { it.title })
+        assertEquals(-1L, out.first().id)
+        assertEquals(listOf(dentist), AlarmMath.withNextAlarm(listOf(dentist), alarms.map { it.copy(on = false) }, now))
+    }
+
     @Test fun threeSlots() {
         assertEquals(0, AlarmMath.freeSlot(emptyList()))
         assertEquals(1, AlarmMath.freeSlot(listOf(alarm(8, 0, slot = 0), alarm(9, 0, slot = 2))))
