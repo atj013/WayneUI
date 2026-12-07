@@ -1,0 +1,62 @@
+package app.waynephone
+
+import app.waynephone.data.AlarmDays
+import app.waynephone.data.AlarmMath
+import app.waynephone.data.WayneAlarm
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class WayneAlarmsTest {
+    private val ny = ZoneId.of("America/New_York")
+    private fun alarm(h: Int, m: Int, days: AlarmDays = AlarmDays.EVERY_DAY, slot: Int = 0) =
+        WayneAlarm(slot, h, m, "Morning tablets", days, true)
+    private fun at(y: Int, mo: Int, d: Int, h: Int, m: Int) = ZonedDateTime.of(y, mo, d, h, m, 0, 0, ny)
+
+    @Test fun laterToday() {
+        assertEquals(at(2026, 12, 7, 8, 0), AlarmMath.next(alarm(8, 0), at(2026, 12, 7, 6, 30)))
+    }
+
+    @Test fun alreadyPastMeansTomorrow() {
+        assertEquals(at(2026, 12, 8, 8, 0), AlarmMath.next(alarm(8, 0), at(2026, 12, 7, 8, 0)))
+        assertEquals(at(2026, 12, 8, 8, 0), AlarmMath.next(alarm(8, 0), at(2026, 12, 7, 21, 0)))
+    }
+
+    @Test fun weekdaysSkipTheWeekend() {
+        // Friday evening, 2026-12-11 → Monday 2026-12-14.
+        assertEquals(at(2026, 12, 14, 7, 30), AlarmMath.next(alarm(7, 30, AlarmDays.WEEKDAYS), at(2026, 12, 11, 20, 0)))
+    }
+
+    @Test fun weekendsSkipTheWeek() {
+        assertEquals(at(2026, 12, 12, 9, 0), AlarmMath.next(alarm(9, 0, AlarmDays.WEEKENDS), at(2026, 12, 7, 10, 0)))
+    }
+
+    @Test fun springForwardStillRings() {
+        // 2026-03-08: 2:00 to 3:00 AM doesn't happen in New York. A 2:30 alarm rings at 3:30, the same moment.
+        val t = AlarmMath.next(alarm(2, 30), at(2026, 3, 8, 1, 0))
+        assertEquals(8, t.dayOfMonth)
+        assertEquals(3, t.hour)
+    }
+
+    @Test fun fallBackKeepsTheClockTime() {
+        // 2026-11-01: the day after, 8 AM is still 8 AM on the clock.
+        val t = AlarmMath.next(alarm(8, 0), at(2026, 11, 1, 9, 0))
+        assertEquals(at(2026, 11, 2, 8, 0), t)
+        assertEquals(8, AlarmMath.next(alarm(8, 0), at(2026, 10, 31, 9, 0)).hour)
+    }
+
+    @Test fun saveAndLoad() {
+        val list = listOf(alarm(8, 0), alarm(18, 5, AlarmDays.WEEKDAYS, slot = 2).copy(name = "Evening tablets", on = false))
+        assertEquals(list, AlarmMath.decode(AlarmMath.encode(list)))
+        assertEquals(emptyList<WayneAlarm>(), AlarmMath.decode(null))
+        assertEquals(emptyList<WayneAlarm>(), AlarmMath.decode("junk\n7|1|1|EVERY_DAY|1|Out of range"))
+    }
+
+    @Test fun threeSlots() {
+        assertEquals(0, AlarmMath.freeSlot(emptyList()))
+        assertEquals(1, AlarmMath.freeSlot(listOf(alarm(8, 0, slot = 0), alarm(9, 0, slot = 2))))
+        assertNull(AlarmMath.freeSlot((0 until 3).map { alarm(8, 0, slot = it) }))
+    }
+}

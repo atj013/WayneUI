@@ -7,8 +7,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Weather for where the phone is, if family turns it on in Home Screen Configuration. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Quick timers: start a timer in the clock app without opening it. -->
-    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- WayneUI's own alarms and timer (data/WayneAlarms.kt): ring on the minute, show the Stop
+         page over the lock screen, play the alarm sound, and come back after a restart. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Quick Settings: show Wi-Fi / internet state, and turn Do Not Disturb off (once family allows it). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -35,9 +45,6 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" />
         </intent>
-        <!-- Samsung Clock's alarm list, read where One UI allows it (data/Alarms.kt). -->
-        <package android:name="com.sec.android.app.clockpackage" />
-        <provider android:authorities="com.samsung.sec.android.clockpackage" />
     </queries>
 
     <application
@@ -63,6 +70,45 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- An alarm or the timer ringing: one big Stop button, over the lock screen too. -->
+        <activity
+            android:name=".RingActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density|fontScale"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:taskAffinity="app.waynephone.ring"
+            android:turnScreenOn="true" />
+
+        <service
+            android:name=".data.RingService"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".data.AlarmReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+
+        <!-- Puts the alarms back after a restart (before the first unlock too), a clock or time zone change, or an update. -->
+        <receiver
+            android:name=".data.AlarmRestore"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Reads new message and missed-call notifications so they can be shown on the home screen. -->
         <service
