@@ -64,6 +64,9 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         Palette.theme = Prefs.theme(this)
+        // Wayne's alarms: make sure Android has them (cheap, and covers anything that dropped them).
+        app.waynephone.data.AlarmHealth.ensureChannel(this)
+        app.waynephone.data.AlarmScheduler.scheduleAll(this)
         setContent { Root(homePresses.intValue) }
     }
 
@@ -95,7 +98,7 @@ private const val SECRET_TAPS = 7
 private const val SECRET_WINDOW_MS = 4_000L
 
 /** Every Wayne-facing screen is laid out for a 400 dp wide phone, then scaled to the real width. */
-private const val DESIGN_WIDTH_DP = 400f
+internal const val DESIGN_WIDTH_DP = 400f
 
 @Composable
 private fun Root(homePresses: Int) {
@@ -201,7 +204,7 @@ private fun Root(homePresses: Int) {
                     android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.ACCESS_COARSE_LOCATION,
                     android.Manifest.permission.READ_CALL_LOG, android.Manifest.permission.CALL_PHONE,
                     android.Manifest.permission.READ_CONTACTS,
-                ),
+                ) + (if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.POST_NOTIFICATIONS) else emptyArray()),
             )
         }
     }
@@ -209,9 +212,12 @@ private fun Root(homePresses: Int) {
     // Settings family expects (ringer on, Wi-Fi on...): re-checked every few seconds on home.
     var watch by remember { mutableStateOf(Prefs.watch(context)) }
     var alerts by remember { mutableStateOf(emptyList<String>()) }
+    // Alarm trouble (a missed alarm, or something that could stop one ringing) comes first and opens the Clock page.
+    var alarmAlerts by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(screen == Screen.Home, resumes, watch) {
         while (screen == Screen.Home) {
-            alerts = PhoneHelp.read(context).alerts(watch)
+            alarmAlerts = app.waynephone.data.AlarmHealth.alerts(context)
+            alerts = alarmAlerts + PhoneHelp.read(context).alerts(watch)
             delay(3_000)
         }
     }
@@ -291,7 +297,7 @@ private fun Root(homePresses: Int) {
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateTap = onDateTap,
                         alerts = alerts,
-                        onAlertTap = { screen = Screen.Help },
+                        onAlertTap = { screen = if (alarmAlerts.isNotEmpty()) Screen.Clock else Screen.Help },
                     )
                 }
                 is Screen.Folder -> CompositionLocalProvider(LocalDensity provides wayneDensity) {

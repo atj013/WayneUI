@@ -89,12 +89,6 @@ object Prefs {
         p(c).edit().apply { if (pkg == null) remove("weatherApp") else putString("weatherApp", pkg) }.apply()
     }
 
-    /** When the last quick timer started here should go off (ms), so the clock page can say so. */
-    fun timerEnd(c: Context): Long = p(c).getLong("timerEnd", 0L)
-    fun setTimerEnd(c: Context, at: Long) {
-        p(c).edit().putLong("timerEnd", at).apply()
-    }
-
     /** Settings that raise a home-screen alert when they aren't as expected. All on at first. */
     fun watch(c: Context): Set<app.waynephone.data.Watch> =
         p(c).getStringSet("watch", null)

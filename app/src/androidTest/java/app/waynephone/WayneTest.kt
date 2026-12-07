@@ -55,6 +55,10 @@ abstract class WayneTest(
             shell("cmd notification ${if (listener) "allow" else "disallow"}_listener ${ctx.packageName}/${ctx.packageName}.data.UnreadListener")
             ctx.getSharedPreferences("wayne", Context.MODE_PRIVATE).edit().clear().commit()
             ctx.getSharedPreferences("wayne_kept", Context.MODE_PRIVATE).edit().clear().commit()
+            // No alarms or timer left over from another test (they'd ring, or warn on home).
+            ctx.createDeviceProtectedStorageContext().getSharedPreferences("alarms", Context.MODE_PRIVATE).edit().clear().commit()
+            app.waynephone.data.AlarmScheduler.scheduleAll(ctx)
+            app.waynephone.data.RingService.stop(ctx)
             Prefs.saveTiles(ctx, testTiles(ctx))
             ctx.getSharedPreferences("wayne", Context.MODE_PRIVATE).edit().putBoolean("qsTileAdded", true).commit()
             Prefs.setWatch(ctx, emptySet())

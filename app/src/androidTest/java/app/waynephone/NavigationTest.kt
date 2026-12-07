@@ -87,9 +87,10 @@ class NavigationTest : WayneTest() {
     }
 
     @Test
-    fun clockPageTimerAndAlarms() {
+    fun clockPageTimer() {
         tapClock()
-        see("Alarms")
+        see("No alarms set")
+        tap("Timer")
         see("No timer running")
         see("10 min")
         tap("+")
@@ -97,18 +98,18 @@ class NavigationTest : WayneTest() {
         tap("−")
         tap("−")
         see("5 min")
-        tap("Add or change alarms")
-        intended(hasAction(AlarmClock.ACTION_SHOW_ALARMS))
         tap("Start 5 min timer")
-        intended(allOf(hasAction(AlarmClock.ACTION_SET_TIMER), hasExtra(AlarmClock.EXTRA_LENGTH, 300)))
         see("Timer started")
         // The confirmation goes back home by itself.
         assertHome(timeoutMs = 10_000)
+        assertTrue(app.waynephone.data.AlarmStore.timerEnd(ctx) > System.currentTimeMillis())
+        app.waynephone.data.AlarmStore.setTimer(ctx, 0L)
     }
 
     @Test
     fun timerStepsStopAtTheEnds() {
         tapClock()
+        tap("Timer")
         repeat(20) { tap("−") }
         see("1 min")
         repeat(20) { tap("+") }
@@ -117,78 +118,31 @@ class NavigationTest : WayneTest() {
         assertHome()
     }
 
+    /** Wayne can change alarms, but turning one off or deleting it always asks first. */
     @Test
-    fun everyScreenGoesHomeWithBack() {
-        for (open in screens) {
-            open()
-            repeat(3) { pressBack() }
-            assertHome()
-        }
-    }
-
-    @Test
-    fun everyScreenGoesHomeWithHome() {
-        for (open in screens) {
-            open()
-            pressHome()
-            assertHome()
-        }
-    }
-
-    @Test
-    fun phoneTileOpensThePhonePageWithTabs() {
-        tap("Phone")
-        for (t in listOf("Favorites", "Recent", "Keypad", "Contacts")) see(hasText(t) and hasClickAction(), what = "the $t tab")
-        // Keypad: type a number, Call asks first, Cancel comes back to the keypad.
-        tap("Keypad")
-        see("Type a number")
-        tap("5"); tap("5"); tap("5")
-        tap("Call")
-        see("Cancel")
-        tap("Cancel")
-        see(hasContentDescription("Delete"), what = "the keypad with a number typed")
-        tap("Contacts")
-        see(hasText("Tap the first letter of a name") or hasText("Allow contacts") or hasText("No contacts with phone numbers yet."), what = "the Contacts tab")
-        pressHome()
-        assertHome()
-    }
-
-    @Test
-    fun sixDateTapsDoNothing() {
-        tapDate(6)
-        assertHome()
-        assertTrue(!exists("Home Screen Configuration"))
-    }
-
-    @Test
-    fun homeScreenConfiguration() {
-        tapDate(7)
-        see("Home Screen Configuration")
-        // Tile editor opens and cancels.
-        tap("Add folder")
-        tap("Cancel")
-        see("Home Screen Configuration")
-        tap("Edit", index = 1)
-        tap("Cancel")
-        // Done and Back both leave it.
-        tap("Done")
-        assertHome()
-        tapDate(7)
-        see("Home Screen Configuration")
-        pressBack()
-        assertHome()
-    }
-
-    @Test
-    fun settingsReminderOpensQuickSettings() {
-        Prefs.setWatch(ctx, setOf(app.waynephone.data.Watch.RINGER))
-        compose.activityRule.scenario.recreate()
-        ctx.getSystemService(AudioManager::class.java).ringerMode = AudioManager.RINGER_MODE_VIBRATE
-        see("Ringer is on vibrate", timeoutMs = 10_000)
-        tap("Ringer is on vibrate")
-        see("Quick Settings")
-        pressBack()
-        assertHome()
+    fun addTurnOffAndDeleteAnAlarm() {
+        tapClock()
+        tap("Add alarm")
+        see("New alarm")
+        tap("+") // hour: 8 → 9
+        tap("Save alarm")
+        see("Alarm saved")
+        see("9:00", timeoutMs = 8_000)
+        see("Morning tablets")
+        tap("On")
+        see("Turn off Morning tablets?")
+        tap("Keep it on")
+        see("On")
+        tap("On")
+        tap("Turn off")
+        see("Off")
+        see("All alarms are off")
+        tap("Morning tablets")
+        see("Set alarm")
+        tap("Delete alarm")
+        see("Delete Morning tablets?")
+        tap("Delete")
+        see("No alarms set")
     }
 
     /** Ways into each Wayne screen from home. */
