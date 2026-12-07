@@ -102,8 +102,21 @@ class NavigationTest : WayneTest() {
         see("Timer started")
         // The confirmation goes back home by itself.
         assertHome(timeoutMs = 10_000)
-        assertTrue(app.waynephone.data.AlarmStore.timerEnd(ctx) > System.currentTimeMillis())
-        app.waynephone.data.AlarmStore.setTimer(ctx, 0L)
+        val end = app.waynephone.data.AlarmStore.timerEnd(ctx)
+        assertTrue(end > System.currentTimeMillis())
+        // A countdown notification while it runs; its +1 min and Stop buttons work.
+        shell("pm grant ${ctx.packageName} android.permission.POST_NOTIFICATIONS")
+        app.waynephone.data.TimerNotice.update(ctx)
+        device.openNotification()
+        assertTrue("timer notification", device.wait(Until.hasObject(By.text("+1 min")), 10_000))
+        device.findObject(By.text("+1 min")).click()
+        val until = System.currentTimeMillis() + 5_000
+        while (app.waynephone.data.AlarmStore.timerEnd(ctx) != end + 60_000L && System.currentTimeMillis() < until) Thread.sleep(200)
+        assertTrue("+1 min added", app.waynephone.data.AlarmStore.timerEnd(ctx) == end + 60_000L)
+        device.findObject(By.text("Stop")).click()
+        assertTrue(device.wait(Until.gone(By.text("+1 min")), 5_000))
+        assertTrue(app.waynephone.data.AlarmStore.timerEnd(ctx) == 0L)
+        device.pressBack()
     }
 
     @Test

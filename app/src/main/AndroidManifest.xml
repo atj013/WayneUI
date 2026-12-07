@@ -95,6 +95,11 @@
             android:directBootAware="true"
             android:exported="false" />
 
+        <!-- The running timer notification's Stop, +1 min and Resume buttons. -->
+        <receiver
+            android:name=".data.TimerActions"
+            android:exported="false" />
+
         <!-- Puts the alarms back after a restart (before the first unlock too), a clock or time zone change, or an update. -->
         <receiver
             android:name=".data.AlarmRestore"
