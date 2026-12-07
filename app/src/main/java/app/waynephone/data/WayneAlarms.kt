@@ -170,6 +170,7 @@ object AlarmScheduler {
             set(c, am, slot, listOfNotNull(snooze, next).minOrNull())
         }
         set(c, am, TIMER, AlarmStore.timerEnd(c).takeIf { it > nowMs })
+        TimerNotice.update(c)
     }
 
     private fun set(c: Context, am: AlarmManager, slot: Int, at: Long?) {
