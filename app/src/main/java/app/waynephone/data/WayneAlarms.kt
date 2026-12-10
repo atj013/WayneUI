@@ -221,9 +221,19 @@ enum class AlarmProblem(val text: String) {
 
 object AlarmHealth {
     const val CHANNEL = "alarms"
+    /** The same ringing alarm while its Stop page is on screen: no banner over the Stop button. */
+    const val QUIET_CHANNEL = "alarms-quiet"
 
     fun ensureChannel(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(QUIET_CHANNEL) == null) nm.createNotificationChannel(
+            NotificationChannel(QUIET_CHANNEL, "Alarm ringing (Stop page open)", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Keeps a ringing alarm in the notifications without a banner over the Stop page"
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            },
+        )
         if (nm.getNotificationChannel(CHANNEL) != null) return
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Alarms and timer", NotificationManager.IMPORTANCE_HIGH).apply {

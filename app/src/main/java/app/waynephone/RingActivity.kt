@@ -85,6 +85,16 @@ class RingActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        RingService.screenShown(this, true)
+    }
+
+    override fun onStop() {
+        RingService.screenShown(this, false)
+        super.onStop()
+    }
 }
 
 @Composable

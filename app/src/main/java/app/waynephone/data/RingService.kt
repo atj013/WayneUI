@@ -1,6 +1,7 @@
 package app.waynephone.data
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -65,6 +66,21 @@ class RingService : Service() {
         fun snooze(c: Context) {
             running?.let { it.handle(ACTION_SNOOZE); return }
             runCatching { c.startService(Intent(c, RingService::class.java).setAction(ACTION_SNOOZE)) }
+        }
+
+        /** Whether the Stop page is on screen; set by [RingActivity]. */
+        @Volatile private var screenUp = false
+
+        /**
+         * The Stop page came up or went away. While it's up the ringing notification moves to a quiet
+         * channel so its banner doesn't cover the page; once it's gone the urgent one (full-screen
+         * alert, banner) comes back, so an alarm left ringing can't be missed.
+         */
+        fun screenShown(c: Context, shown: Boolean) {
+            screenUp = shown
+            val r = _ringing.value ?: return
+            val s = running ?: return
+            runCatching { c.getSystemService(NotificationManager::class.java).notify(NOTIFICATION, s.notification(r)) }
         }
 
         private val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
@@ -164,6 +180,7 @@ class RingService : Service() {
     }
 
     private fun notification(r: Ringing): Notification {
+        val quiet = screenUp
         val screen = PendingIntent.getActivity(
             this, 0, Intent(this, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -171,14 +188,14 @@ class RingService : Service() {
         fun action(a: String, code: Int) = PendingIntent.getService(
             this, code, Intent(this, RingService::class.java).setAction(a), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(this, AlarmHealth.CHANNEL)
+        return Notification.Builder(this, if (quiet) AlarmHealth.QUIET_CHANNEL else AlarmHealth.CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(r.title)
             .setContentText("Tap to open the Stop button")
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
-            .setFullScreenIntent(screen, true)
+            .apply { if (!quiet) setFullScreenIntent(screen, true) }
             .setContentIntent(screen)
             .addAction(Notification.Action.Builder(null, "Stop", action(ACTION_STOP, 1)).build())
             .apply { if (r.canSnooze) addAction(Notification.Action.Builder(null, "Snooze 10 min", action(ACTION_SNOOZE, 2)).build()) }
