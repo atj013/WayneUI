@@ -60,7 +60,7 @@ object AppLauncher {
             runCatching { la(c).startMainActivity(info.componentName, info.user, null, null) }
                 .onSuccess { return true }
         }
-        Toast.makeText(c, "Couldn't open that. Check the tile in Home Screen Configuration.", Toast.LENGTH_LONG).show()
+        Toast.makeText(c, "Couldn't open that. Check the tile in Settings (tap the date 7 times).", Toast.LENGTH_LONG).show()
         return false
     }
 

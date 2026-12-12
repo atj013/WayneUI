@@ -3,7 +3,6 @@ package app.waynephone.ui
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,6 +30,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
@@ -50,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,7 +87,7 @@ import app.waynephone.data.UnreadStore
 import java.util.UUID
 
 /**
- * Home Screen Configuration: what each tile opens, folders, which apps count as "new", weather
+ * Settings (Home Screen Configuration): a short menu whose rows open pages for what each tile opens, folders, which apps count as "new", weather
  * and the calendar. Sized for normal eyes; opened by tapping the date 7 times.
  */
 @Composable
@@ -114,6 +116,7 @@ fun SetupScreen(
 ) {
     var editing by remember { mutableStateOf<Tile?>(null) }
     var editingIsNew by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<SetupPage?>(null) }
     var pickingWeatherApp by remember { mutableStateOf(false) }
 
     if (pickingWeatherApp) {
@@ -141,7 +144,8 @@ fun SetupScreen(
         return
     }
 
-    BackHandler { onDone() }
+    // Back goes from a page to the menu, then home.
+    BackHandler { if (page != null) page = null else onDone() }
     val context = LocalContext.current
     // Re-checked when coming back from a system settings screen.
     var checks by remember { mutableIntStateOf(0) }
@@ -164,46 +168,103 @@ fun SetupScreen(
     val hasDnd = remember(checks) { PhoneHelp.canControlDnd(context) }
     val hasRestart = remember(checks) { PhoneHelp.canRestart(context) }
     val hasCalls = remember(checks) { Calls.canReadLog(context) && Calls.canCall(context) }
-    var setupOpen by remember { mutableStateOf(false) }
 
     LazyColumn(
         Modifier.fillMaxSize().background(Palette.Ground).systemBarsPadding(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        val p = page
+        if (p == null) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Home Screen Configuration", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("Opened by tapping the date 7 times.", color = Palette.Muted, fontSize = 15.sp)
+                    Text("Settings", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text("For family. Opened by tapping the date 7 times.", color = Palette.Muted, fontSize = 15.sp)
                 }
-                Button(onClick = onDone, colors = ButtonDefaults.buttonColors(containerColor = Palette.Text, contentColor = Palette.Bg)) {
+                Button(onClick = onDone, colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent)) {
                     Text("Done", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        item {
+            // The Quick Settings helper is optional, so it doesn't turn this red.
+            val missing = listOf(isHome, hasNotif, hasCalendar, hasCalls, hasDnd).count { !it }
+            val ok = missing == 0
+            Row(
+                Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .border(2.dp, if (ok) Palette.tile(TileColor.GREEN).mark else Palette.Danger, RoundedCornerShape(14.dp))
+                    .clickable { page = SetupPage.PERMISSIONS }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(12.dp).background(if (ok) Palette.tile(TileColor.GREEN).mark else Palette.Danger, CircleShape))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(if (ok) "Permissions: all set" else "Permissions: $missing need attention", color = Palette.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(if (ok) "Turns red with what needs fixing" else "Tap to see what to turn on", color = Palette.Muted, fontSize = 15.sp)
+                }
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(28.dp))
+            }
+        }
+        item {
+            val names = tiles.joinToString(", ") { it.label }
+            MenuRow("Home tiles", "${tiles.size} tiles: $names") { page = SetupPage.TILES }
+        }
+        item {
+            val wa = if (app.waynephone.Prefs.whatsAppOnWifi(context)) "WhatsApp on Wi-Fi" else "Normal calls only"
+            MenuRow("Phone page", "${favorites.size} people to call · $wa") { page = SetupPage.PHONE }
+        }
+        item {
+            val apps = unreadApps.map { AppLauncher.label(context, it) }.distinct().sorted().joinToString(", ").ifEmpty { "No apps" }
+            val age = when (maxAgeHours) { 0 -> "never hidden"; 24 -> "hide after 1 day"; else -> "hide after $maxAgeHours hours" }
+            MenuRow("Message Notifications", "$apps · $age") { page = SetupPage.MESSAGES }
+        }
+        item {
+            val on = Watch.entries.filter { it in watch }
+            MenuRow("Settings Warnings", if (on.isEmpty()) "Off" else "${on.size} of ${Watch.entries.size} on") { page = SetupPage.WARNINGS }
+        }
+        item {
+            val town = place?.name
+            val where = when {
+                weatherHere && town != null -> "Follows the phone · backup town: $town"
+                weatherHere -> "Follows the phone"
+                town != null -> town
+                else -> "Off"
+            }
+            MenuRow("Weather", where) { page = SetupPage.WEATHER }
+        }
+        item { MenuRow("Theme", Palette.theme.label) { page = SetupPage.THEME } }
+
+        item { Section("If WayneUI stops working") }
+        item {
+            // Android only lets the person holding the phone pick the Home app, so this opens
+            // that choice. Without this screen: Settings, Apps, Choose default apps, Home app.
+            Row(
+                Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Switch to Samsung's home screen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Opens Android's Home app choice: pick One UI Home. To come back, pick WayneUI there.",
+                        color = Palette.Muted, fontSize = 14.sp,
+                    )
+                }
+                Button(onClick = { AppLauncher.start(context, Intent(Settings.ACTION_HOME_SETTINGS)) }, colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent)) {
+                    Text("Open", fontWeight = FontWeight.Bold)
                 }
             }
         }
 
         item {
-            // One line when everything's on; tap to see each permission.
-            val missing = listOf(isHome, hasNotif, hasCalendar, hasCalls, hasDnd, hasRestart).count { !it }
-            Row(
-                Modifier
-                    .padding(top = 14.dp)
-                    .fillMaxWidth()
-                    .background(Palette.Card, RoundedCornerShape(14.dp))
-                    .clickable { setupOpen = !setupOpen }
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(12.dp).background(if (missing == 0) Palette.tile(TileColor.GREEN).mark else Palette.Danger, CircleShape))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text("Permissions", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(if (missing == 0) "All set" else "$missing need attention", color = Palette.Muted, fontSize = 14.sp)
-                }
-                Text(if (setupOpen) "Hide" else "Show", color = Palette.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
+            Text("Version ${BuildConfig.VERSION_NAME}", color = Palette.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
-        if (setupOpen) {
+        } else {
+        item { PageTitle(p.title) { page = null } }
+        when (p) {
+            SetupPage.PERMISSIONS -> {
         item {
             StatusRow(
                 "Home app", if (isHome) "This is the Home app" else "Not the Home app yet", isHome, "Make Home",
@@ -221,16 +282,6 @@ fun SetupScreen(
                 if (!AppLauncher.start(context, UnreadStore.accessSettings(context))) {
                     AppLauncher.start(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 }
-            }
-        }
-        if (!hasNotif) {
-            item {
-                TextButton(onClick = {
-                    AppLauncher.start(
-                        context,
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-                    )
-                }) { Text("Open App info (for Allow restricted settings)", color = Palette.Accent, fontSize = 15.sp) }
             }
         }
         item {
@@ -258,13 +309,13 @@ fun SetupScreen(
             StatusRow(
                 "Quick Settings helper",
                 if (hasRestart) "On: Wi-Fi, mobile data and airplane mode are one tap"
-                else "Optional. Accessibility, Installed apps, WayneUI restart button. Makes the Wi-Fi / data / airplane tiles one tap. If it's blocked, use Open App info above, ⋮, Allow restricted settings first.",
+                else "Optional. Accessibility, Installed apps, WayneUI restart button. Makes the Wi-Fi / data / airplane tiles one tap. If it's blocked: App info, the ⋮ menu, Allow restricted settings first.",
                 hasRestart, "Turn on",
             ) { AppLauncher.start(context, PhoneHelp.accessibilitySettings()) }
         }
-        }
-
-        item { Section("Home tiles (top to bottom, two per row)") }
+            }
+            SetupPage.TILES -> {
+        item { Text("Top to bottom, two per row.", color = Palette.Muted, fontSize = 15.sp) }
         items(tiles, key = { it.id }) { t ->
             val i = tiles.indexOf(t)
             Row(
@@ -295,8 +346,9 @@ fun SetupScreen(
                 }, modifier = Modifier.weight(1f)) { Text("Add folder", color = Palette.Text) }
             }
         }
-
-        item { Section("Phone page: people to call (up to ${Calls.MAX_FAVORITES}, 4 fit best)") }
+            }
+            SetupPage.PHONE -> {
+        item { Section("People to call (up to ${Calls.MAX_FAVORITES}, 4 fit best)") }
         items(favorites.size) { i ->
             val f = favorites[i]
             Row(
@@ -340,41 +392,9 @@ fun SetupScreen(
                 Switch(checked = waOnWifi, onCheckedChange = { waOnWifi = it; app.waynephone.Prefs.setWhatsAppOnWifi(context, it) })
             }
         }
-
-        item { Section("Theme") }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Theme.entries.forEach { th ->
-                    val on = Palette.theme == th
-                    OutlinedButton(
-                        onClick = { Palette.theme = th; Prefs.setTheme(context, th) }, modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (on) Palette.Accent else Palette.Bg),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                    ) { Text(th.label, color = if (on) Palette.OnAccent else Palette.Text, fontSize = 14.sp, maxLines = 1) }
-                }
             }
-        }
-
-        item { Section("Hide new messages older than") }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(6 to "6 hours", 12 to "12 hours", 24 to "1 day", 0 to "Never").forEach { (h, label) ->
-                    val on = maxAgeHours == h
-                    OutlinedButton(
-                        onClick = { onMaxAgeHours(h) }, modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (on) Palette.Accent else Palette.Bg),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                    ) { Text(label, color = if (on) Palette.OnAccent else Palette.Text, fontSize = 14.sp, maxLines = 1) }
-                }
-            }
-        }
-        item {
-            Text(
-                "Messages stay on home until opened, or until the app clears its notification. This also drops ones answered on another device.",
-                color = Palette.Muted, fontSize = 13.sp,
-            )
-        }
-        item { Section("Show new messages from") }
+            SetupPage.MESSAGES -> {
+        item { Section("Show on home from these apps") }
         item {
             val candidates = remember(tiles, unreadApps) {
                 (Defaults.unreadApps(context) + tiles.flatMap { it.packages } + unreadApps)
@@ -399,8 +419,41 @@ fun SetupScreen(
                 }
             }
         }
-
-        item { Section("Weather (next to the clock)") }
+        item { Section("Take them off home after") }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(6 to "6 hours", 12 to "12 hours", 24 to "1 day", 0 to "Never").forEach { (h, label) ->
+                    val on = maxAgeHours == h
+                    OutlinedButton(
+                        onClick = { onMaxAgeHours(h) }, modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (on) Palette.Accent else Palette.Bg),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                    ) { Text(label, color = if (on) Palette.OnAccent else Palette.Text, fontSize = 14.sp, maxLines = 1) }
+                }
+            }
+        }
+        item {
+            Text(
+                "Messages stay on home until opened, or until the app clears its notification. This also drops ones answered on another device.",
+                color = Palette.Muted, fontSize = 13.sp,
+            )
+        }
+            }
+            SetupPage.WARNINGS -> {
+        item { Text("A warning shows on home when one of these isn't as it should be.", color = Palette.Muted, fontSize = 15.sp) }
+        Watch.entries.forEach { w ->
+            item {
+                Row(
+                    Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(w.label, color = Palette.Text, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = w in watch, onCheckedChange = { on -> onWatch(if (on) watch + w else watch - w) })
+                }
+            }
+        }
+            }
+            SetupPage.WEATHER -> {
         item {
             val context = LocalContext.current
             val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> onWeatherHere(ok) }
@@ -436,44 +489,59 @@ fun SetupScreen(
                 TextButton(onClick = { pickingWeatherApp = true }) { Text(if (weatherApp == null) "Choose app" else "Change", color = Palette.Accent) }
             }
         }
-
-        item { Section("Alert on the home screen when these change") }
-        Watch.entries.forEach { w ->
-            item {
-                Row(
-                    Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(w.label, color = Palette.Text, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                    Switch(checked = w in watch, onCheckedChange = { on -> onWatch(if (on) watch + w else watch - w) })
+            }
+            SetupPage.THEME -> {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Theme.entries.forEach { th ->
+                    val on = Palette.theme == th
+                    OutlinedButton(
+                        onClick = { Palette.theme = th; Prefs.setTheme(context, th) }, modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (on) Palette.Accent else Palette.Bg),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                    ) { Text(th.label, color = if (on) Palette.OnAccent else Palette.Text, fontSize = 14.sp, maxLines = 1) }
                 }
             }
         }
-
-        item { Section("If WayneUI stops working") }
-        item {
-            // Android only lets the person holding the phone pick the Home app, so this opens
-            // that choice. Without this screen: Settings, Apps, Choose default apps, Home app.
-            Row(
-                Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Switch to Samsung's home screen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Opens Android's Home app choice: pick One UI Home. To come back, pick WayneUI there.",
-                        color = Palette.Muted, fontSize = 14.sp,
-                    )
-                }
-                Button(onClick = { AppLauncher.start(context, Intent(Settings.ACTION_HOME_SETTINGS)) }, colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent)) {
-                    Text("Open", fontWeight = FontWeight.Bold)
-                }
             }
         }
-
-        item {
-            Text("Version ${BuildConfig.VERSION_NAME}", color = Palette.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
+    }
+}
+
+/** The pages the Settings menu opens. */
+private enum class SetupPage(val title: String) {
+    PERMISSIONS("Permissions"),
+    TILES("Home tiles"),
+    PHONE("Phone page"),
+    MESSAGES("Message Notifications"),
+    WARNINGS("Settings Warnings"),
+    WEATHER("Weather"),
+    THEME("Theme"),
+}
+
+@Composable
+private fun MenuRow(title: String, summary: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(summary, color = Palette.Muted, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(28.dp))
+    }
+}
+
+@Composable
+private fun PageTitle(title: String, onBack: () -> Unit) {
+    Column {
+        TextButton(onClick = onBack, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null, tint = Palette.Accent)
+            Text("Settings", color = Palette.Accent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(title, color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
     }
 }
 
