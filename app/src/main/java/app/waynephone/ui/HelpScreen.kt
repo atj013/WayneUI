@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AirplanemodeActive
+import androidx.compose.material.icons.outlined.DoNotDisturbOn
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -70,6 +72,12 @@ fun HelpScreen() {
     // Re-read every couple of seconds so a fix shows up straight away.
     LaunchedEffect(Unit) { while (true) { delay(2_000); tick++ } }
     val s = remember(tick) { PhoneHelp.read(context) }
+    val needs = remember(tick) {
+        if (app.waynephone.data.Watch.PERMISSIONS in app.waynephone.Prefs.watch(context))
+            app.waynephone.data.Needs.missing(context, app.waynephone.Prefs.showCalendar(context))
+        else emptyList()
+    }
+    val fixNeed = rememberNeedFixer { tick++ }
     var restartSteps by remember { mutableStateOf(false) }
 
     fun open(intent: android.content.Intent) {
@@ -89,6 +97,22 @@ fun HelpScreen() {
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // Problems the six tiles don't cover, each a wide row on top, only while they're wrong.
+            needs.forEach { n ->
+                HelpTile(
+                    tile(Icons.Outlined.Lock, n.title, "Needs permission. Tap to allow", ok = false, action = null) { fixNeed(n) },
+                    Modifier.fillMaxWidth(), square = false,
+                )
+            }
+            if (s.dndOn) {
+                HelpTile(
+                    tile(Icons.Outlined.DoNotDisturbOn, "Do Not Disturb", "On: calls are silent. Tap to turn off", ok = false, action = null) {
+                        if (!PhoneHelp.dndOff(context)) open(PhoneHelp.dndSettings())
+                        tick++
+                    },
+                    Modifier.fillMaxWidth(), square = false,
+                )
+            }
             // Six square tiles, two across. Each tap toggles (Wi-Fi, data and airplane through the
             // helper when it's on; otherwise Android's own switch opens).
             TileRow(

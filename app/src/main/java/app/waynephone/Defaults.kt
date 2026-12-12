@@ -12,6 +12,8 @@ object Defaults {
     private const val SAMSUNG_MESSAGES = "com.samsung.android.messaging"
     private const val GOOGLE_DIALER = "com.google.android.dialer"
     private const val GOOGLE_MESSAGES = "com.google.android.apps.messaging"
+    /** Android's own phone service: posts the carrier's "new voicemail" notice on many phones. */
+    const val PHONE_SERVICE = "com.android.phone"
 
     fun dialer(c: Context): String =
         c.getSystemService(TelecomManager::class.java)?.defaultDialerPackage ?: SAMSUNG_DIALER

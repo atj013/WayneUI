@@ -89,14 +89,24 @@ object Prefs {
         p(c).edit().apply { if (pkg == null) remove("weatherApp") else putString("weatherApp", pkg) }.apply()
     }
 
-    /** Settings that raise a home-screen alert when they aren't as expected. All on at first. */
-    fun watch(c: Context): Set<app.waynephone.data.Watch> =
-        p(c).getStringSet("watch", null)
-            ?.mapNotNull { n -> app.waynephone.data.Watch.entries.firstOrNull { it.name == n } }?.toSet()
-            ?: app.waynephone.data.Watch.entries.toSet()
+    /**
+     * Settings that raise a home-screen alert when they aren't as expected. All on at first, and
+     * entries added in an update start on too (family saw only the older ones when choosing).
+     */
+    fun watch(c: Context): Set<app.waynephone.data.Watch> {
+        val all = app.waynephone.data.Watch.entries
+        val saved = p(c).getStringSet("watch", null) ?: return all.toSet()
+        val known = p(c).getStringSet("watchKnown", null)
+            ?.mapNotNull { n -> all.firstOrNull { it.name == n } }?.toSet()
+            ?: app.waynephone.data.ORIGINAL_WATCH
+        return all.filter { it.name in saved || it !in known }.toSet()
+    }
 
     fun setWatch(c: Context, w: Set<app.waynephone.data.Watch>) {
-        p(c).edit().putStringSet("watch", w.map { it.name }.toSet()).apply()
+        p(c).edit()
+            .putStringSet("watch", w.map { it.name }.toSet())
+            .putStringSet("watchKnown", app.waynephone.data.Watch.entries.map { it.name }.toSet())
+            .apply()
     }
 
     /** Whether the first-open permission requests have run. */

@@ -140,7 +140,9 @@ private fun Root(homePresses: Int) {
     var maxAgeHours by remember { mutableStateOf(Prefs.maxAgeHours(context)) }
     val unread = remember(allUnread, unreadApps, maxAgeHours, now / MINUTE) {
         val oldest = if (maxAgeHours > 0) now - maxAgeHours * 60 * MINUTE else 0L
-        allUnread.filter { it.pkg in unreadApps && it.time >= oldest }
+        // Voicemail from Android's phone service counts whenever the phone app does.
+        val calls = unreadApps.any { Defaults.isDialer(context, it) }
+        allUnread.filter { (it.pkg in unreadApps || (it.voicemail && calls)) && it.time >= oldest }
     }
 
     // Calendar: on every return to home and every 5 minutes.
@@ -220,10 +222,15 @@ private fun Root(homePresses: Int) {
     var alerts by remember { mutableStateOf(emptyList<String>()) }
     // Alarm trouble (a missed alarm, or something that could stop one ringing) comes first and opens the Clock page.
     var alarmAlerts by remember { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(screen == Screen.Home, resumes, watch) {
+    // A permission WayneUI relies on was taken away (notification access above all): first in line.
+    var needs by remember { mutableStateOf(emptyList<app.waynephone.data.Need>()) }
+    var needFixes by remember { mutableIntStateOf(0) }
+    val fixNeed = app.waynephone.ui.rememberNeedFixer { needFixes++ }
+    LaunchedEffect(screen == Screen.Home, resumes, watch, needFixes) {
         while (screen == Screen.Home) {
+            needs = if (app.waynephone.data.Watch.PERMISSIONS in watch) app.waynephone.data.Needs.missing(context, showCalendar) else emptyList()
             alarmAlerts = app.waynephone.data.AlarmHealth.alerts(context)
-            alerts = alarmAlerts + PhoneHelp.read(context).alerts(watch)
+            alerts = needs.map { it.alert } + alarmAlerts + PhoneHelp.read(context).alerts(watch)
             delay(3_000)
         }
     }
@@ -242,7 +249,7 @@ private fun Root(homePresses: Int) {
         if (u.missedCall) markMissedSeen()
         UnreadStore.opened(context, u)
         val sent = u.open?.let { AppLauncher.send(it) } ?: false
-        if (!sent) AppLauncher.launch(context, u.pkg)
+        if (!sent) AppLauncher.launch(context, if (u.voicemail) Defaults.dialer(context) else u.pkg)
     }
 
     // A home screen has nowhere to go back to: Back only steps back to home.
@@ -303,7 +310,15 @@ private fun Root(homePresses: Int) {
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateTap = onDateTap,
                         alerts = alerts,
-                        onAlertTap = { screen = if (alarmAlerts.isNotEmpty()) Screen.Clock else Screen.Help },
+                        onAlertTap = {
+                            when {
+                                needs.isNotEmpty() -> fixNeed(needs.first())
+                                alarmAlerts.isNotEmpty() -> { screen = Screen.Clock }
+                                else -> { screen = Screen.Help }
+                            }
+                        },
+                        // Without notification access "No new messages" would be a false all-clear.
+                        canSeeMessages = app.waynephone.data.Need.MESSAGES !in needs,
                     )
                 }
                 is Screen.Folder -> CompositionLocalProvider(LocalDensity provides wayneDensity) {

@@ -111,6 +111,9 @@ object PhoneHelp {
 
     fun dndAccessSettings() = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
 
+    /** Android's Do Not Disturb page (One UI: Modes), for turning it off by hand. */
+    fun dndSettings() = Intent("android.settings.ZEN_MODE_SETTINGS")
+
     /** Turns Do Not Disturb off. False if not allowed. */
     fun dndOff(c: Context): Boolean = runCatching {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return false
@@ -265,11 +268,19 @@ enum class Watch(val label: String) {
     WIFI("Wi-Fi on"),
     DATA("Mobile data on"),
     AIRPLANE("Airplane mode off"),
+    DND("Do Not Disturb off"),
+    /** Notification access, calls and calendar permissions (see [Needs]). */
+    PERMISSIONS("WayneUI's permissions on"),
 }
+
+/** Watch entries that existed before family could choose new ones; newer ones start on. */
+internal val ORIGINAL_WATCH = setOf(Watch.RINGER, Watch.WIFI, Watch.DATA, Watch.AIRPLANE)
 
 /** One plain line per watched setting that isn't as expected, most serious first. */
 fun PhoneStatus.alerts(watch: Set<Watch>): List<String> = buildList {
     if (Watch.AIRPLANE in watch && airplaneOn) add("Airplane mode is on")
+    // Silences calls and texts even with the ringer on Ring, so the ringer alert can't catch it.
+    if (Watch.DND in watch && dndOn) add("Do Not Disturb is on")
     if (Watch.RINGER in watch && !ringerOn) add(
         when (ringerMode) {
             AudioManager.RINGER_MODE_VIBRATE -> "Ringer is on vibrate"

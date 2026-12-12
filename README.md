@@ -10,13 +10,19 @@ messages and missed calls shown front and center so they don't get lost in the n
 - **Phone page** (the Phone tile): up to 6 people to call (4 fit best), the last 3 calls with a
   Call button each, and **Dial a number** for the keypad. Every call asks "Call Linda?" first.
 - **Nothing new:** a calm "No new messages or calls" line, and the calendar shows the next 3 events.
-- **Tap the time** for big Alarms and Timer buttons (they open Samsung Clock), with the next alarm shown.
+- **Tap the time** for WayneUI's own Alarms and Timer page; a ringing alarm shows a big Stop button over the lock screen.
 - **Quick Settings:** Wi-Fi, internet, ringer, Do Not Disturb and airplane mode in plain words.
   Yellow rows are problems; tapping fixes them, or opens Android's own switch where apps aren't
   allowed to (Wi-Fi, data, airplane mode). Also Restart (opens the power menu when the Quick Settings helper is on, otherwise shows the button steps) and Settings.
-  How Wayne opens it is still to decide; for now it's under Home Screen Configuration.
+  Do Not Disturb shows as a yellow row when it's on. Wayne opens it from the Settings tile.
+- **Home alerts:** a line under the clock when something will make him miss calls or messages:
+  WayneUI lost notification access or another permission (tapping asks for it again), Do Not
+  Disturb, ringer, Wi-Fi, data or airplane mode, or an alarm problem. Family picks which in
+  Home Screen Configuration.
+- **Voicemail** shows with new messages and missed calls.
 - **Home Screen Configuration:** tap the date 7 times. Change what tiles open, add
-  folders, pick which apps count as "new", turn the calendar on or off.
+  folders, pick which apps count as "new", turn the calendar on or off. "Switch to Samsung's home
+  screen" there opens Android's Home app choice if WayneUI ever misbehaves.
 
 Kotlin + Jetpack Compose, minSdk 31. Built from the plumbing of
 [HomeLauncher](https://github.com/atj013/HomeLauncher).
