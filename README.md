@@ -20,7 +20,7 @@ messages and missed calls shown front and center so they don't get lost in the n
   Disturb, ringer, Wi-Fi, data or airplane mode, or an alarm problem. Family picks which in
   Home Screen Configuration.
 - **Voicemail** shows with new messages and missed calls.
-- **Home Screen Configuration:** tap the date 7 times. Change what tiles open, add
+- **Settings (Home Screen Configuration):** tap the date 7 times. A short menu; each row opens its own page. Change what tiles open, add
   folders, pick which apps count as "new", turn the calendar on or off. "Switch to Samsung's home
   screen" there opens Android's Home app choice if WayneUI ever misbehaves.
 

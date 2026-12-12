@@ -148,7 +148,7 @@ private fun Note(text: String) {
 private fun FavoritesTab(favorites: List<Favorite>, onCall: (String, String) -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (favorites.isEmpty()) {
-            Note("No favorites yet. Family can add them in Home Screen Configuration. Contacts has everyone.")
+            Note("No favorites yet. Family can add them in Settings (tap the date 7 times). Contacts has everyone.")
             return@Column
         }
         Heading("Tap a name to call")
