@@ -387,9 +387,9 @@ private fun CallButton(text: String, modifier: Modifier, fontSize: Int, onTap: (
     }
 }
 
-/** "Call Linda?" before any call (Phone page and missed-call buttons). Back (navbar) goes home; Cancel goes back where it came from. */
+/** "Call Linda?" before any call (Phone page and missed-call buttons), saying when it will go through WhatsApp. Back (navbar) goes home; Cancel goes back where it came from. */
 @Composable
-fun ConfirmCallScreen(name: String, onCall: () -> Unit, onCancel: () -> Unit) {
+fun ConfirmCallScreen(name: String, onCall: () -> Unit, onCancel: () -> Unit, viaWhatsApp: Boolean = false) {
     Column(
         Modifier
             .fillMaxSize()
@@ -401,6 +401,7 @@ fun ConfirmCallScreen(name: String, onCall: () -> Unit, onCancel: () -> Unit) {
     ) {
         Avatar(name, 140.dp)
         Text("Call $name?", color = Palette.Text, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        if (viaWhatsApp) Text("A WhatsApp call, over Wi-Fi", color = Palette.Soft, fontSize = 24.sp, textAlign = TextAlign.Center)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             CallButton("Call", Modifier.fillMaxWidth().height(96.dp), fontSize = 32, onTap = onCall)
             Box(

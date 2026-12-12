@@ -56,4 +56,12 @@ class PhonePageTest {
         val sorted = Calls.sortContacts(listOf(Contact("bob", "1"), Contact("Alice", "2"), Contact("Carl", "3")))
         assertEquals(listOf("Alice", "bob", "Carl"), sorted.map { it.name })
     }
+
+    @Test fun whatsAppIdsMatchPhoneNumbers() {
+        // WhatsApp's contact row holds "15551234567@s.whatsapp.net"; the favorite may be saved any way.
+        assertEquals(Calls.lastDigits("15551234567"), Calls.lastDigits("+1 (555) 123-4567"))
+        assertEquals(Calls.lastDigits("15551234567"), Calls.lastDigits("555-123-4567"))
+        assertEquals(null, Calls.lastDigits("911"))
+        assertEquals(null, Calls.lastDigits(null))
+    }
 }

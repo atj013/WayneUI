@@ -359,14 +359,17 @@ private fun Root(homePresses: Int) {
                     val askCall = androidx.activity.compose.rememberLauncherForActivityResult(
                         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
                     ) { ring(s) }
+                    // On Wi-Fi, someone with WhatsApp gets a WhatsApp call (no phone permission needed); else the phone.
+                    val viaWhatsApp = remember(s) { Calls.whatsAppCall(context, s.number) != null }
                     ConfirmCallScreen(
                         name = s.name,
                         onCall = {
                             // A missed call with no number (e.g. WhatsApp) rings through that app; no phone permission needed.
-                            if (Calls.canCall(context) || s.number.isEmpty()) ring(s)
+                            if (Calls.canCall(context) || s.number.isEmpty() || viaWhatsApp) ring(s)
                             else askCall.launch(android.Manifest.permission.CALL_PHONE)
                         },
                         onCancel = { screen = s.back },
+                        viaWhatsApp = viaWhatsApp,
                     )
                 }
                 Screen.AllApps -> CompositionLocalProvider(LocalDensity provides wayneDensity) {

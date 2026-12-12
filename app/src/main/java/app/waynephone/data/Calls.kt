@@ -1,9 +1,12 @@
 package app.waynephone.data
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.CallLog
 import android.provider.ContactsContract
@@ -137,12 +140,58 @@ object Calls {
         return "$what, $`when`"
     }
 
-    /** Rings [number] straight away when allowed (Wayne already said yes), else opens the keypad with it filled in. */
+    /**
+     * Rings [number] straight away when allowed (Wayne already said yes), else opens the keypad with it filled in.
+     * On Wi-Fi, a person who has WhatsApp gets a WhatsApp call instead (see [whatsAppCall]).
+     */
     fun call(c: Context, number: String) {
+        whatsAppCall(c, number)?.let { if (AppLauncher.start(c, it)) return }
         val uri = Uri.parse("tel:" + Uri.encode(number))
         if (canCall(c) && AppLauncher.start(c, Intent(Intent.ACTION_CALL, uri))) return
         AppLauncher.start(c, Intent(Intent.ACTION_DIAL, uri))
     }
+
+    const val WHATSAPP = "com.whatsapp"
+    /** The "Voice call" row WhatsApp adds to each of its contacts in the address book. */
+    private const val WA_VOICE = "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
+
+    /** On Wi-Fi that works (not just connected), as opposed to mobile data. */
+    fun onWifi(c: Context): Boolean = runCatching {
+        val cm = c.getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }.getOrDefault(false)
+
+    /**
+     * The intent that starts a WhatsApp voice call to [number], when the family left it on in Setup,
+     * the phone is on Wi-Fi and that number is on WhatsApp in the contacts. Null means a normal call.
+     * Not an official WhatsApp feature, so any failure just falls back to the phone.
+     */
+    fun whatsAppCall(c: Context, number: String): Intent? {
+        if (number.isBlank() || !app.waynephone.Prefs.whatsAppOnWifi(c) || !canReadContacts(c) || !onWifi(c)) return null
+        val want = lastDigits(number) ?: return null
+        return runCatching {
+            c.contentResolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(ContactsContract.Data._ID, ContactsContract.Data.DATA1),
+                "${ContactsContract.Data.MIMETYPE} = ?", arrayOf(WA_VOICE), null,
+            )?.use { cur ->
+                while (cur.moveToNext()) {
+                    // DATA1 is the WhatsApp id, e.g. "15551234567@s.whatsapp.net".
+                    if (lastDigits(cur.getString(1)?.substringBefore('@')) == want) {
+                        return@runCatching Intent(Intent.ACTION_VIEW)
+                            .setDataAndType(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, cur.getLong(0)), WA_VOICE)
+                            .setPackage(WHATSAPP)
+                    }
+                }
+                null
+            }
+        }.getOrNull()
+    }
+
+    /** The last 10 digits, enough to match "+1 (555) 123-4567" with "5551234567"; null if too short to trust. */
+    fun lastDigits(number: String?): String? =
+        number?.filter(Char::isDigit)?.takeLast(10)?.takeIf { it.length >= 7 }
 
     fun openKeypad(c: Context) = AppLauncher.start(c, Intent(Intent.ACTION_DIAL))
 
