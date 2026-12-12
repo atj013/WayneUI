@@ -26,6 +26,11 @@ class AlertsTest {
         fine.copy(airplaneOn = true, wifiOn = false, mobileDataOn = false).alerts(all),
     )
 
+    @Test fun doNotDisturbEvenWithRingerOn() = assertEquals(
+        listOf("Do Not Disturb is on"),
+        fine.copy(dndOn = true).alerts(all),
+    )
+
     @Test fun unwatchedIsIgnored() = assertEquals(
         emptyList<String>(),
         fine.copy(wifiOn = false).alerts(all - Watch.WIFI),

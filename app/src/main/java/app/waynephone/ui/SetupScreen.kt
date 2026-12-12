@@ -435,6 +435,27 @@ fun SetupScreen(
             }
         }
 
+        item { Section("If WayneUI stops working") }
+        item {
+            // Android only lets the person holding the phone pick the Home app, so this opens
+            // that choice. Without this screen: Settings, Apps, Choose default apps, Home app.
+            Row(
+                Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Switch to Samsung's home screen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Opens Android's Home app choice: pick One UI Home. To come back, pick WayneUI there.",
+                        color = Palette.Muted, fontSize = 14.sp,
+                    )
+                }
+                Button(onClick = { AppLauncher.start(context, Intent(Settings.ACTION_HOME_SETTINGS)) }, colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent)) {
+                    Text("Open", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
         item {
             Text("Version ${BuildConfig.VERSION_NAME}", color = Palette.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }

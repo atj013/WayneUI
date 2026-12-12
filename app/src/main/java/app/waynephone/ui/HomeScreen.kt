@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Voicemail
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -92,6 +93,8 @@ fun HomeScreen(
     alerts: List<String> = emptyList(),
     /** Opens Quick Settings, where each one can be fixed. */
     onAlertTap: () -> Unit = {},
+    /** False when notification access is off: hide "No new messages" (the alert explains). */
+    canSeeMessages: Boolean = true,
 ) {
     val groups = remember(unread) { groupUnread(unread) }
     val zone = ZoneId.systemDefault()
@@ -123,7 +126,7 @@ fun HomeScreen(
         Clock(now, zone, weather, onClockTap, onWeatherTap, onDateTap)
         if (alerts.isNotEmpty()) SettingsAlert(alerts, onAlertTap)
         if (groups.isEmpty()) {
-            AllCaughtUp()
+            if (canSeeMessages) AllCaughtUp()
             // Nothing new: the calendar gets the room instead.
             if (!events.isNullOrEmpty()) ComingUp(now, zone, events.take(if (alerts.isEmpty()) 3 else 2), onEvent)
         } else {
@@ -261,7 +264,9 @@ fun UnreadRow(now: Long, zone: ZoneId, g: UnreadGroup, onOpen: (Unread) -> Unit,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(Modifier.padding(top = 2.dp).size(48.dp).background(avatarColor(u.pkg), CircleShape), contentAlignment = Alignment.Center) {
-            if (u.missedCall) {
+            if (u.voicemail) {
+                Icon(Icons.Outlined.Voicemail, contentDescription = null, tint = Palette.Bg, modifier = Modifier.size(28.dp))
+            } else if (u.missedCall) {
                 Icon(Icons.Outlined.Call, contentDescription = null, tint = Palette.Bg, modifier = Modifier.size(26.dp))
             } else if (cleanName(u.from).firstOrNull()?.isLetter() == true) {
                 Text(cleanName(u.from).take(1).uppercase(), color = Palette.Bg, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -364,7 +369,7 @@ private fun avatarColor(pkg: String): Color {
     return when {
         pkg == Defaults.WHATSAPP -> Palette.WhatsApp
         Defaults.isSms(c, pkg) -> Palette.Sms
-        Defaults.isDialer(c, pkg) -> Palette.Call
+        Defaults.isDialer(c, pkg) || pkg == Defaults.PHONE_SERVICE -> Palette.Call
         else -> Palette.OtherApp
     }
 }
@@ -490,6 +495,7 @@ private fun TileGrid(tiles: List<Tile>, unread: List<Unread>, onTile: (Tile) -> 
     // the space above stays free on a quiet day.
     // With an odd number, the top row has the single tile (on the left), so the bottom
     // rows stay full and Phone and Messaging keep their spots.
+    val context = LocalContext.current
     val rows = if (tiles.size % 2 == 1) listOf(tiles.take(1)) + tiles.drop(1).chunked(2) else tiles.chunked(2)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
     // Every row the same height: 128 dp when there's room, otherwise shared evenly (never under 72).
@@ -498,7 +504,9 @@ private fun TileGrid(tiles: List<Tile>, unread: List<Unread>, onTile: (Tile) -> 
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { t ->
-                    TileButton(t, unread.count { it.pkg in t.packages }, onTile, Modifier.weight(1f))
+                    // Voicemail (often posted by Android's phone service) counts on the Phone tile.
+                    val badge = unread.count { it.pkg in t.packages || (it.voicemail && t.packages.any { p -> Defaults.isDialer(context, p) }) }
+                    TileButton(t, badge, onTile, Modifier.weight(1f))
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }

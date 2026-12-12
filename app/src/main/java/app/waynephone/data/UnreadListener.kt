@@ -29,6 +29,8 @@ data class Unread(
     val callBack: PendingIntent? = null,
     /** A missed call's number, when the notification says it (for dialling without [callBack]). */
     val number: String? = null,
+    /** A new voicemail, posted by the phone app or Android's own phone service. */
+    val voicemail: Boolean = false,
 )
 
 /**
@@ -44,6 +46,22 @@ object UnreadStore {
     private var live: List<Unread> = emptyList()
     private var kept: List<Unread> = emptyList()
     private var loaded = false
+
+    /**
+     * Whether Android has the listener connected right now. Without it the home screen would
+     * show "No new messages" while messages pile up unseen, so home warns instead ([blind]).
+     */
+    @Volatile private var connected = false
+    private val createdAt = android.os.SystemClock.elapsedRealtime()
+
+    internal fun setConnected(on: Boolean) { connected = on }
+
+    /**
+     * True when new messages can't be seen: notification access is off, or Android hasn't
+     * connected the listener for a while (a few seconds after starting is normal).
+     */
+    fun blind(c: Context): Boolean =
+        !hasAccess(c) || (!connected && android.os.SystemClock.elapsedRealtime() - createdAt > 20_000)
     private var prefs: android.content.SharedPreferences? = null
 
     private fun load(c: Context) {
@@ -114,9 +132,13 @@ object UnreadStore {
  */
 class UnreadListener : NotificationListenerService() {
 
-    override fun onListenerConnected() = refresh()
+    override fun onListenerConnected() {
+        UnreadStore.setConnected(true)
+        refresh()
+    }
 
     override fun onListenerDisconnected() {
+        UnreadStore.setConnected(false)
         UnreadStore.set(this, emptyList())
         ClockTimerStore.clear()
         requestRebind(ComponentName(this, UnreadListener::class.java))
@@ -162,17 +184,30 @@ class UnreadListener : NotificationListenerService() {
             ?: ""
 
         val isDialer = Defaults.isDialer(this, sbn.packageName)
+        val isPhoneService = sbn.packageName == Defaults.PHONE_SERVICE
         val missed = n.category == Notification.CATEGORY_MISSED_CALL ||
             (isDialer && (n.channelId?.contains("missed", true) == true || title.contains("missed", true)))
-        // From the phone app, only missed calls count (not voicemail setup, call reminders, etc.).
-        if (isDialer && !missed) return null
+        val voicemail = !missed && (isDialer || isPhoneService) && isVoicemail(n.channelId, title, text)
+        // From the phone app (and Android's phone service), only missed calls and voicemail count
+        // (not voicemail setup, call reminders, network notices, etc.).
+        if ((isDialer || isPhoneService) && !missed && !voicemail) return null
 
         return Unread(
             key = sbn.key,
             pkg = sbn.packageName,
             // A missed call's title is "Missed call"; the caller is in the text.
-            from = if (missed) text.ifBlank { title } else cleanTitle(title),
-            text = if (missed) "" else text,
+            from = when {
+                missed -> text.ifBlank { title }
+                voicemail -> "Voicemail"
+                else -> cleanTitle(title)
+            },
+            text = when {
+                missed -> ""
+                // "Voicemail from Linda", or the service's own line ("1 new voicemail").
+                voicemail -> title.takeUnless { it.equals("voicemail", true) || it.equals("new voicemail", true) }
+                    ?: text.ifBlank { "New voicemail" }
+                else -> text
+            },
             time = n.`when`.takeIf { it > 0 } ?: sbn.postTime,
             missedCall = missed,
             open = n.contentIntent,
@@ -181,7 +216,17 @@ class UnreadListener : NotificationListenerService() {
                 t.contains("call", true) && !t.contains("message", true) && !t.contains("text", true)
             }?.actionIntent else null,
             number = if (missed) callerNumber(extras, text, title) else null,
+            voicemail = voicemail,
         )
+    }
+
+    /** A voicemail notice, by its channel or its words (Samsung and Android's phone service differ). */
+    private fun isVoicemail(channel: String?, title: String, text: String): Boolean {
+        if (channel != null && (channel.contains("voicemail", true) || channel.contains("voice_mail", true))) {
+            // Not "Set up your voicemail" or a voicemail-settings notice.
+            return !title.contains("set up", true) && !title.contains("setup", true)
+        }
+        return Regex("""(new|unheard) voice ?mails?|voice ?mails? from""", RegexOption.IGNORE_CASE).containsMatchIn("$title $text")
     }
 
     /** The newest message in a chat-style notification. */
@@ -244,7 +289,8 @@ internal object KeptCodec {
         list.forEach { u ->
             put(
                 org.json.JSONObject().put("key", u.key).put("pkg", u.pkg).put("from", u.from)
-                    .put("text", u.text).put("time", u.time).put("missed", u.missedCall),
+                    .put("text", u.text).put("time", u.time).put("missed", u.missedCall)
+                    .put("voicemail", u.voicemail),
             )
         }
     }.toString()
@@ -253,7 +299,10 @@ internal object KeptCodec {
         val a = org.json.JSONArray(json ?: return emptyList())
         (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
-            Unread(o.getString("key"), o.getString("pkg"), o.getString("from"), o.optString("text"), o.getLong("time"), o.optBoolean("missed"), null)
+            Unread(
+                o.getString("key"), o.getString("pkg"), o.getString("from"), o.optString("text"), o.getLong("time"),
+                o.optBoolean("missed"), null, voicemail = o.optBoolean("voicemail"),
+            )
         }
     }.getOrDefault(emptyList())
 }
